@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>현승 & 은하 결혼준비 가계부</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Firebase SDK (Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-left">
+    <div class="topnav-brand">💍 현승 &amp; 은하</div>
+    <div class="topnav-nav">
+      <button class="nav-tab active" id="nav-house" onclick="switchTab('house')">🏠 주택구입</button>
+      <button class="nav-tab" id="nav-wedding" onclick="switchTab('wedding')">💒 결혼준비자금</button>
+    </div>
+  </div>
+  <div class="topnav-right">
+    <span id="header-date" class="nav-date"></span>
+    <span id="firebase-status" class="api-status-text"></span>
+    <button onclick="setFirebaseConfig()" class="nav-action-btn">🔥 Firebase 설정</button>
+    <span id="api-status" class="api-status-text" style="display:none;"></span>
+    <div class="unit-toggle-group">
+      <button onclick="toggleUnitFormat('number')" id="unit-btn-number" class="unit-btn active">숫자</button>
+      <button onclick="toggleUnitFormat('korean')" id="unit-btn-korean" class="unit-btn">한글</button>
+    </div>
+  </div>
+</nav>
+
+<main class="main-content">
+<div class="container">
+
+  <!-- ===== 주택구입 패널 ===== -->
+  <div class="panel panel-house active" id="panel-house">
+
+    <!-- 주택 정보 입력 -->
+    <div class="house-info-section">
+      <h3>주택 기본 정보</h3>
+      <div class="house-info-grid">
+        <div class="info-field">
+          <label>주택명 (단지/동/호)</label>
+          <input type="text" id="h-name" placeholder="예: ○○아파트 101동 1001호" oninput="saveHouseInfo()" />
+        </div>
+        <div class="info-field">
+          <label id="label-h-price">총 매매가 (원)</label>
+          <input type="number" id="h-price" class="amount-input" placeholder="예: 500000000" data-ph-number="예: 500000000" data-ph-korean="예: 5억" step="1000000" oninput="saveHouseInfo(); renderHouseOverview();" />
+        </div>
+        <div class="info-field">
+          <label>계약일</label>
+          <input type="date" id="h-contract-date" oninput="saveHouseInfo()" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 요약 카드 + 진행률 -->
+    <div class="summary-section">
+      <div class="summary-row">
+        <div class="summary-card-new">
+          <div class="label">총 매매가</div>
+          <div class="value" id="h-summary-price">—</div>
+        </div>
+        <div class="summary-card-new">
+          <div class="label">총 납부액</div>
+          <div class="value" id="h-summary-paid">0원</div>
+        </div>
+        <div class="summary-card-new">
+          <div class="label">잔여 미납금</div>
+          <div class="value highlight-accent" id="h-summary-remain">—</div>
+        </div>
+      </div>
+      <div class="house-progress-row">
+        <span class="house-progress-label">진행률</span>
+        <div class="house-progress-track">
+          <div class="house-progress-fill" id="h-summary-pct-bar" style="width:0%"></div>
+        </div>
+        <span class="house-progress-pct" id="h-summary-pct">0%</span>
+      </div>
+    </div>
+
+    <!-- 납부 현황 테이블 -->
+    <div class="content-card payment-overview">
+      <table>
+        <thead>
+          <tr>
+            <th>납부 단계</th>
+            <th style="text-align:right;">목표액</th>
+            <th style="text-align:right;">납부액</th>
+            <th>진행률</th>
+            <th style="width:50px;"></th>
+          </tr>
+        </thead>
+        <tbody id="payment-overview-tbody">
+        </tbody>
+      </table>
+    </div>
+
+    <div id="payment-details-container"></div>
+
+  </div><!-- /panel-house -->
+
+  <!-- ===== 결혼준비자금 패널 ===== -->
+  <div class="panel panel-wedding" id="panel-wedding">
+
+    <!-- 요약 카드 상단 액션 -->
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px;">
+      <button class="btn-header-action" onclick="openWeddingModal('income')">+ 수입 추가</button>
+      <button class="btn-header-action btn-header-expense" onclick="openWeddingModal('expense')">+ 지출 추가</button>
+    </div>
+
+    <!-- 요약 카드 -->
+    <div class="summary-row">
+      <div class="summary-card-new">
+        <div class="label">총 수입</div>
+        <div class="value highlight-primary" id="w-total-income">0원</div>
+      </div>
+      <div class="summary-card-new">
+        <div class="label">총 지출</div>
+        <div class="value highlight-accent" id="w-total-expense">0원</div>
+      </div>
+      <div class="summary-card-new">
+        <div class="label">잔액</div>
+        <div class="value" id="w-balance-card">0원</div>
+      </div>
+    </div>
+
+    <!-- 검색 + 내보내기 -->
+    <div class="content-card" style="margin-bottom: 0; border-bottom: none; border-radius: 8px 8px 0 0;">
+      <div class="table-filter-bar" style="border-bottom: none;">
+        <input type="text" id="w-search" placeholder="검색..." class="search-input" oninput="renderWeddingTable()" />
+        <button class="btn-export" onclick="exportWeddingCSV()">CSV 내보내기</button>
+      </div>
+    </div>
+
+    <!-- 수입 테이블 -->
+    <div class="content-card" style="margin-bottom: 0; border-radius: 0;">
+      <div style="padding: 16px 24px; border-bottom: 1px solid #e5ddd5; background: #f0f9eb;">
+        <h3 style="font-size: 0.92rem; font-weight: 700; color: #3a3a3a; margin: 0;">💚 수입</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px; padding:8px 4px;"></th>
+              <th>날짜</th>
+              <th>카테고리</th>
+              <th>항목</th>
+              <th style="text-align:right;">금액</th>
+              <th>메모</th>
+              <th style="width:80px; text-align:center;"></th>
+            </tr>
+          </thead>
+          <tbody id="w-income-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 지출 테이블 -->
+    <div class="content-card" style="border-radius: 0 0 8px 8px;">
+      <div style="padding: 16px 24px; border-bottom: 1px solid #e5ddd5; background: #fde8d8;">
+        <h3 style="font-size: 0.92rem; font-weight: 700; color: #7a4020; margin: 0;">💸 지출</h3>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:28px; padding:8px 4px;"></th>
+              <th>날짜</th>
+              <th>카테고리</th>
+              <th>항목</th>
+              <th style="text-align:right;">금액</th>
+              <th>메모</th>
+              <th style="width:80px; text-align:center;"></th>
+            </tr>
+          </thead>
+          <tbody id="w-expense-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /panel-wedding -->
+
+</div><!-- /.container -->
+</main>
+
+<!-- 메모 팝업 모달 -->
+<div class="memo-popup-overlay" id="memo-popup-overlay" onclick="closeMemoPopup()"></div>
+<div class="memo-popup-dialog" id="memo-popup-dialog" style="display: none;">
+  <div class="memo-popup-header">
+    <div class="memo-popup-title">메모</div>
+    <button class="btn-memo-close" onclick="closeMemoPopup()">×</button>
+  </div>
+  <div class="memo-popup-content" id="memo-popup-content"></div>
+</div>
+
+<!-- 모달 오버레이 -->
+<div class="modal-overlay" id="wedding-modal-overlay" onclick="closeWeddingModal()"></div>
+
+<!-- 결혼준비자금 모달 다이얼로그 -->
+<div class="modal-dialog" id="wedding-modal" style="display: none;">
+  <div class="modal-header">
+    <div class="modal-title" id="wedding-modal-title">항목 추가</div>
+    <button class="btn-modal-close" onclick="closeWeddingModal()">×</button>
+  </div>
+  <div class="modal-content">
+
+    <div class="modal-tabs" id="wedding-modal-tabs">
+      <button class="modal-tab-btn active" onclick="switchWeddingModalTab('income')">💚 수입</button>
+      <button class="modal-tab-btn" onclick="switchWeddingModalTab('expense')">💸 지출</button>
+    </div>
+
+    <!-- 수입 탭 -->
+    <div class="modal-tab-content active" id="modal-income-tab">
+      <div class="modal-form-group">
+        <label>날짜</label>
+        <input type="date" id="modal-wi-date" />
+      </div>
+      <div class="modal-form-group">
+        <label>카테고리</label>
+        <select id="modal-wi-cat">
+          <option value="본인저축">본인저축</option>
+          <option value="부모님지원">부모님지원</option>
+          <option value="축의금">축의금</option>
+          <option value="기타">기타</option>
+        </select>
+      </div>
+      <div class="modal-form-group">
+        <label>항목명</label>
+        <input type="text" id="modal-wi-desc" placeholder="예: 월급 적립" />
+      </div>
+      <div class="modal-form-group">
+        <label>금액</label>
+        <input type="number" class="amount-input" id="modal-wi-amount" placeholder="금액" data-ph-number="금액" data-ph-korean="예: 50만" step="10000" />
+      </div>
+      <div class="modal-form-group">
+        <label>메모</label>
+        <textarea id="modal-wi-memo" placeholder="메모 (선택)" style="resize: vertical; min-height: 60px;"></textarea>
+      </div>
+    </div>
+
+    <!-- 지출 탭 -->
+    <div class="modal-tab-content" id="modal-expense-tab">
+      <div class="modal-form-group">
+        <label>날짜</label>
+        <input type="date" id="modal-we-date" />
+      </div>
+      <div class="modal-form-group">
+        <label>카테고리</label>
+        <select id="modal-we-cat">
+          <option value="예식장">예식장</option>
+          <option value="스드메">스드메</option>
+          <option value="한복/예복">한복/예복</option>
+          <option value="예물/예단">예물/예단</option>
+          <option value="혼수">혼수</option>
+          <option value="청첩장">청첩장</option>
+          <option value="사진/영상">사진/영상</option>
+          <option value="허니문">허니문</option>
+          <option value="기타">기타</option>
+        </select>
+      </div>
+      <div class="modal-form-group">
+        <label>항목명</label>
+        <input type="text" id="modal-we-desc" placeholder="예: 예식장 예약금" />
+      </div>
+      <div class="modal-form-group">
+        <label>금액</label>
+        <input type="number" class="amount-input" id="modal-we-amount" placeholder="금액" data-ph-number="금액" data-ph-korean="예: 50만" step="10000" />
+      </div>
+      <div class="modal-form-group">
+        <label>메모</label>
+        <textarea id="modal-we-memo" placeholder="메모 (선택)" style="resize: vertical; min-height: 60px;"></textarea>
+      </div>
+    </div>
+
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="closeWeddingModal()">취소</button>
+      <button class="btn-submit" id="modal-submit-btn" onclick="submitWeddingModalForm()">추가</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
